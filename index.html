@@ -1,0 +1,2687 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>校园SVG矢量地图与道路规划</title>
+  <style>
+    :root {
+      --bg: #f3f5f8;
+      --card: #ffffff;
+      --surface: #f8fafc;
+      --border: #dfe4ec;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --danger: #dc2626;
+      --success: #16a34a;
+      --stage-bg: #eef1f5;
+      --pill-bg: rgba(255,255,255,0.95);
+    }
+    body.dark {
+      --bg: #0b1120;
+      --card: #1e293b;
+      --surface: #0f172a;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --danger: #f87171;
+      --success: #4ade80;
+      --stage-bg: #090e1a;
+      --pill-bg: rgba(30,41,59,0.95);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: background .2s, color .2s;
+    }
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    button {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 6px 11px;
+      border-radius: 7px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all .15s;
+      font-weight: 500;
+    }
+    button:hover { background: var(--surface); border-color: #64748b; }
+    button.primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    button.primary:hover { background: var(--primary-hover); }
+    button.danger { color: var(--danger); }
+
+    .main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 330px;
+      min-height: 0;
+    }
+    @media (max-width: 960px) {
+      body { height: auto; overflow: auto; }
+      .main { grid-template-columns: 1fr; }
+      .map-wrap { height: 65vh; }
+    }
+
+    /* Map viewport */
+    .map-wrap {
+      position: relative;
+      background: var(--stage-bg);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .map-stage {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      cursor: grab;
+      user-select: none;
+      touch-action: none;
+    }
+    .map-stage:active { cursor: grabbing; }
+    #mapSvg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .map-controls {
+      position: absolute;
+      left: 14px;
+      bottom: 14px;
+      display: flex;
+      gap: 6px;
+      background: var(--pill-bg);
+      padding: 6px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      box-shadow: 0 4px 14px rgba(0,0,0,0.12);
+    }
+    .quick-bar {
+      position: absolute;
+      top: 12px;
+      left: 14px;
+      right: 14px;
+      pointer-events: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .selection-card {
+      pointer-events: auto;
+      background: var(--pill-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.12);
+      display: none;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .selection-card.active { display: flex; }
+    .loc-card {
+      pointer-events: auto;
+      background: var(--pill-bg);
+      border: 1px solid var(--primary);
+      border-radius: 10px;
+      padding: 8px 12px;
+      box-shadow: 0 6px 18px rgba(37, 99, 235, 0.16);
+      display: none;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 12px;
+    }
+    .loc-card.active { display: flex; }
+    .edit-banner {
+      pointer-events: auto;
+      background: rgba(37, 99, 235, 0.95);
+      color: #fff;
+      border-radius: 10px;
+      padding: 8px 12px;
+      box-shadow: 0 6px 18px rgba(37, 99, 235, 0.25);
+      display: none;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 12px;
+    }
+    .edit-banner.active { display: flex; }
+    .edit-banner button {
+      background: rgba(255,255,255,0.18);
+      border-color: rgba(255,255,255,0.35);
+      color: #fff;
+      padding: 4px 9px;
+    }
+    .edit-banner button:hover { background: rgba(255,255,255,0.28); }
+    .hint-pill {
+      pointer-events: auto;
+      background: var(--pill-bg);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 12px;
+      color: var(--muted);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+      margin-left: auto;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      background: var(--card);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .panel-section {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .panel-title {
+      font-size: 13px;
+      font-weight: 700;
+      margin: 0 0 10px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .route-form {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .input-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      position: relative;
+    }
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .dot.start { background: var(--success); }
+    .dot.end { background: var(--danger); }
+    .input-row input {
+      flex: 1;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 7px;
+      padding: 8px 10px;
+      font-size: 13px;
+      outline: none;
+    }
+    .input-row input:focus { border-color: var(--primary); }
+    .route-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 2px;
+    }
+    .route-actions button.primary { flex: 1; padding: 8px; font-size: 13px; }
+    .route-result {
+      margin-top: 10px;
+      padding: 10px;
+      border-radius: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      line-height: 1.6;
+      display: none;
+    }
+    .route-result.show { display: block; }
+    .route-result.error {
+      background: rgba(220, 38, 38, 0.12);
+      border-color: rgba(220, 38, 38, 0.35);
+      color: var(--danger);
+    }
+
+    /* Read-only Building Directory */
+    .list-wrap {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 12px 16px;
+    }
+    .b-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 9px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      margin-bottom: 4px;
+      cursor: pointer;
+      transition: background .12s;
+    }
+    .b-item:hover { background: var(--surface); }
+    .b-item.selected {
+      background: rgba(37, 99, 235, 0.12);
+      border-color: rgba(37, 99, 235, 0.35);
+    }
+    .b-item.in-group {
+      border-left: 3px solid #94a3b8;
+    }
+    .b-id {
+      font-size: 11px;
+      font-weight: 700;
+      width: 44px;
+      padding: 3px 0;
+      text-align: center;
+      border-radius: 5px;
+      border: 1px solid rgba(128,128,128,0.6);
+      color: #fff;
+      flex-shrink: 0;
+    }
+    .b-name {
+      font-size: 13px;
+      font-weight: 600;
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .b-edit-hint {
+      font-size: 11px;
+      color: var(--primary);
+      display: none;
+    }
+    body.editing .b-edit-hint { display: inline; }
+
+    /* SVG interactive styles */
+    .building-shape {
+      cursor: pointer;
+      transition: filter 0.15s, stroke-width 0.15s;
+    }
+    .building-shape:hover {
+      filter: brightness(1.12);
+    }
+    .building-shape.selected {
+      stroke: #3b82f6 !important;
+      stroke-width: 3px !important;
+    }
+    .building-shape.is-start {
+      stroke: #16a34a !important;
+      stroke-width: 3.5px !important;
+    }
+    .building-shape.is-end {
+      stroke: #dc2626 !important;
+      stroke-width: 3.5px !important;
+    }
+    .building-shape.sub-part.selected {
+      filter: brightness(1.2);
+      stroke: #3b82f6 !important;
+      stroke-width: 2px !important;
+    }
+    .building-shape.sub-part.is-start,
+    .building-shape.sub-part.is-end {
+      filter: brightness(1.15);
+      stroke: none !important;
+    }
+    .group-outline {
+      fill: none;
+      stroke: #222222;
+      stroke-width: 1.3;
+      pointer-events: none;
+    }
+    body.dark .group-outline {
+      stroke: #cbd5e1;
+      stroke-width: 1.5;
+    }
+    .group-outline.is-start {
+      stroke: #22c55e !important;
+      stroke-width: 3.5 !important;
+    }
+    .group-outline.is-end {
+      stroke: #ef4444 !important;
+      stroke-width: 3.5 !important;
+    }
+    .label-group {
+      cursor: pointer;
+      pointer-events: all;
+    }
+    .label-bg {
+      fill: rgba(255, 255, 255, 0.92);
+      stroke: #334155;
+      stroke-width: 0.9;
+    }
+    .label-text {
+      font-size: 10px;
+      font-weight: 700;
+      fill: #0f172a;
+      text-anchor: middle;
+      dominant-baseline: central;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    body.dark .label-bg {
+      fill: rgba(15, 23, 42, 0.92);
+      stroke: #94a3b8;
+    }
+    body.dark .label-text {
+      fill: #f8fafc;
+    }
+    body.editing .label-bg {
+      stroke: #3b82f6;
+      stroke-width: 1.4;
+      stroke-dasharray: 2.5 1.5;
+    }
+
+    /* Route & direction visuals */
+    .route-line-main {
+      fill: none;
+      stroke: #2563eb;
+      stroke-width: 5.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .route-line-flow {
+      fill: none;
+      stroke: #93c5fd;
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-dasharray: 6 10;
+      animation: flow 1s linear infinite;
+    }
+    .route-gate-line {
+      fill: none;
+      stroke: #2563eb;
+      stroke-width: 2.5;
+      stroke-dasharray: 4 4;
+      opacity: 0.85;
+    }
+    .route-arrow {
+      fill: #ffffff;
+      stroke: #1d4ed8;
+      stroke-width: 0.9;
+      pointer-events: none;
+    }
+    .route-walker {
+      fill: #f59e0b;
+      stroke: #ffffff;
+      stroke-width: 1.8;
+      pointer-events: none;
+    }
+    .user-loc-ring {
+      fill: rgba(37, 99, 235, 0.16);
+      stroke: rgba(37, 99, 235, 0.5);
+      stroke-width: 1.2;
+      pointer-events: none;
+    }
+    .user-loc-dot {
+      fill: #2563eb;
+      stroke: #ffffff;
+      stroke-width: 2.4;
+      pointer-events: none;
+    }
+    body.dark .route-line-main,
+    body.dark .route-gate-line {
+      stroke: #38bdf8;
+    }
+    body.dark .route-line-flow {
+      stroke: #e0f2fe;
+    }
+    body.dark .route-arrow {
+      fill: #0f172a;
+      stroke: #e0f2fe;
+    }
+    body.dark .route-walker {
+      fill: #fbbf24;
+      stroke: #0f172a;
+    }
+    body.dark .user-loc-ring {
+      fill: rgba(56, 189, 248, 0.22);
+      stroke: rgba(56, 189, 248, 0.65);
+    }
+    body.dark .user-loc-dot {
+      fill: #38bdf8;
+      stroke: #0f172a;
+    }
+    @keyframes flow {
+      from { stroke-dashoffset: 16; }
+      to { stroke-dashoffset: 0; }
+    }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #111827;
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 12px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .2s;
+      z-index: 150;
+      border: 1px solid #334155;
+    }
+    .toast.show { opacity: 1; }
+
+    /* Modals */
+    .modal-mask {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 120;
+      padding: 16px;
+    }
+    .modal-mask.open { display: flex; }
+    .modal-box {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      width: 100%;
+      max-width: 460px;
+      padding: 18px;
+      box-shadow: 0 18px 40px rgba(0,0,0,0.3);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .modal-box h3 {
+      margin: 0;
+      font-size: 15px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .modal-box input[type="text"],
+    .modal-box select {
+      width: 100%;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-size: 13.5px;
+      outline: none;
+    }
+    .modal-box input[type="text"]:focus,
+    .modal-box select:focus { border-color: var(--primary); }
+    .modal-box textarea {
+      width: 100%;
+      height: 290px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 12.5px;
+      line-height: 1.55;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      resize: vertical;
+    }
+    .batch-list {
+      max-height: 340px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-right: 4px;
+    }
+    .batch-row {
+      display: grid;
+      grid-template-columns: 54px 1fr;
+      gap: 8px;
+      align-items: center;
+    }
+    .batch-row span {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    /* Search History & Location Modal */
+    .history-tabs {
+      display: flex;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+    .tab-btn {
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    .history-list {
+      max-height: 320px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-right: 2px;
+    }
+    .history-empty {
+      text-align: center;
+      color: var(--muted);
+      font-size: 12.5px;
+      padding: 36px 12px;
+    }
+    .h-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 9px 11px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .h-main {
+      min-width: 0;
+      flex: 1;
+    }
+    .h-title {
+      font-size: 13px;
+      font-weight: 700;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .h-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 2px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .h-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+    .h-actions button {
+      padding: 4px 8px;
+      font-size: 11px;
+    }
+    .loc-msg-box {
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+      line-height: 1.55;
+    }
+    .preset-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>
+      <span>学校 SVG 矢量地图</span>
+    </h1>
+    <div class="toolbar">
+      <button id="themeToggleBtn">🌙 黑夜模式</button>
+      <button id="toggleLabelsBtn">隐藏标签</button>
+      <button id="customLabelBtn">自定义标签</button>
+      <button id="locateBtn">📍 我的位置</button>
+      <button id="historyBtn">🕒 搜索历史</button>
+      <button id="copyListBtn">复制标签清单</button>
+      <button id="exportSvgBtn" class="primary">导出 SVG</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <div class="map-wrap">
+      <div class="map-stage" id="mapStage">
+        <svg id="mapSvg" viewBox="0 0 1000 780" xmlns="http://www.w3.org/2000/svg">
+          <g id="viewportGroup">
+            <!-- Map Background -->
+            <rect id="mapBgRect" x="-1500" y="-1500" width="4000" height="3780" fill="#ffffff" />
+            <!-- Grey Roads -->
+            <g id="roadsLayer"></g>
+            <!-- Structural Connecting Lines -->
+            <g id="structLayer" stroke="#222222" stroke-width="1.3" fill="none">
+              <line x1="366" y1="582" x2="353" y2="635" />
+              <line x1="447" y1="582" x2="460" y2="635" />
+              <line x1="523" y1="640" x2="523" y2="663" />
+              <line x1="588" y1="640" x2="588" y2="663" />
+            </g>
+            <!-- Non-labeled decorative feature (green space) -->
+            <g id="decorLayer">
+              <rect id="greenDecorRect" x="338" y="328" width="136" height="84" fill="#b5e61d" stroke="#222222" stroke-width="1.3">
+                <title>绿地</title>
+              </rect>
+            </g>
+            <!-- Buildings -->
+            <g id="buildingsLayer"></g>
+            <!-- Unified Outlines & Sub-dividers for grouped buildings (B2) -->
+            <g id="groupOverlayLayer"></g>
+            <!-- Route Highlight Layer -->
+            <g id="routeLayer"></g>
+            <!-- Labels Layer -->
+            <g id="labelsLayer"></g>
+            <!-- Start / End / User Location Badges -->
+            <g id="pinsLayer"></g>
+          </g>
+        </svg>
+
+        <div class="quick-bar">
+          <div class="selection-card" id="selectionCard">
+            <strong id="selLabelText" style="font-size:13px;">室外体育场</strong>
+            <span id="selIdText" style="font-size:11px;color:var(--muted);">(B1)</span>
+            <button id="setStartBtn">设为起点</button>
+            <button id="setEndBtn">设为终点</button>
+          </div>
+
+          <div class="loc-card" id="locCard">
+            <span id="locCardText">📍 已定位</span>
+            <button id="useLocStartBtn" class="primary" style="padding:4px 9px;">从此处出发</button>
+            <button id="openSimBtn" style="padding:4px 9px;">模拟/测试坐标</button>
+            <button id="clearLocBtn" style="padding:4px 9px;">清除定位</button>
+          </div>
+
+          <div class="edit-banner" id="editBanner">
+            <span>自定义标签已开启：点击地图上的任意标签即可修改</span>
+            <button id="batchEditBtn">批量编辑</button>
+            <button id="resetBtn">恢复默认</button>
+            <button id="finishEditBtn">完成</button>
+          </div>
+
+          <div class="hint-pill">单击选楼 / 滚轮或双指缩放 / 拖拽平移</div>
+        </div>
+
+        <div class="map-controls">
+          <button id="zoomInBtn">＋</button>
+          <button id="zoomOutBtn">－</button>
+          <button id="zoomResetBtn">适应屏幕</button>
+        </div>
+      </div>
+    </div>
+
+    <aside class="sidebar">
+      <div class="panel-section">
+        <div class="panel-title">
+          <span>校内道路规划</span>
+          <div style="display:flex;gap:6px;">
+            <button id="panelLocateBtn" style="padding:3px 8px;">📍 定位</button>
+            <button id="panelHistoryBtn" style="padding:3px 8px;">搜索历史</button>
+            <button id="swapBtn" style="padding:3px 8px;">⇅ 互换</button>
+          </div>
+        </div>
+        <div class="route-form">
+          <div class="input-row">
+            <span class="dot start"></span>
+            <input id="startInput" type="text" list="buildingDatalist" placeholder="起点：如 我的位置 / 17楼1106" />
+          </div>
+          <div class="input-row">
+            <span class="dot end"></span>
+            <input id="endInput" type="text" list="buildingDatalist" placeholder="终点：如 J403 / E201" />
+          </div>
+          <datalist id="buildingDatalist"></datalist>
+          <div class="route-actions">
+            <button id="planBtn" class="primary">规划灰色道路路线</button>
+            <button id="clearRouteBtn">清除路线</button>
+          </div>
+        </div>
+        <div id="routeResult" class="route-result"></div>
+      </div>
+
+      <div class="panel-section" style="padding-bottom:8px;border-bottom:none;">
+        <div class="panel-title" style="margin-bottom:2px;">
+          <span>楼栋目录（共 21 项）</span>
+          <span style="font-size:11px;color:var(--muted);font-weight:400;">点击定位居中</span>
+        </div>
+      </div>
+      <div class="list-wrap" id="buildingList"></div>
+    </aside>
+  </div>
+
+  <!-- Location & Simulation Modal -->
+  <div class="modal-mask" id="locModal">
+    <div class="modal-box" style="max-width:500px;">
+      <h3>
+        <span>定位与坐标模拟演示</span>
+        <span style="font-size:12px;font-weight:400;color:var(--muted);">已校准 11 组控制点</span>
+      </h3>
+      <div class="loc-msg-box" id="locStatusBox">
+        可点击下方预设点位模拟你在校园中的位置，或输入经纬度测试校准效果。
+      </div>
+      <div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">一键模拟你在校园内（演示模式）：</div>
+        <div class="preset-grid" id="simPresetGrid"></div>
+      </div>
+      <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:8px;">
+        <div style="font-size:12px;color:var(--muted);">或粘贴经纬度测试（格式：经度,纬度）：</div>
+        <div style="display:flex;gap:8px;">
+          <input type="text" id="testCoordInput" placeholder="如 121.696724,30.923779" style="flex:1;" />
+          <select id="testCoordType" style="width:140px;">
+            <option value="gcj02">高德坐标 (GCJ-02)</option>
+            <option value="wgs84">GPS坐标 (WGS-84)</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer" style="justify-content:space-between;">
+        <button id="retryGpsBtn">重新尝试真实定位</button>
+        <div style="display:flex;gap:8px;">
+          <button id="applyTestCoordBtn" class="primary">在地图标出此坐标</button>
+          <button id="locCloseBtn">关闭</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Search History Modal -->
+  <div class="modal-mask" id="historyModal">
+    <div class="modal-box" style="max-width:540px;">
+      <h3>
+        <span>搜索历史</span>
+        <span id="historyCountText" style="font-size:12px;font-weight:400;color:var(--muted);"></span>
+      </h3>
+      <div class="history-tabs">
+        <button class="tab-btn active" id="tabPlacesBtn">搜过的地点</button>
+        <button class="tab-btn" id="tabRoutesBtn">历史路线</button>
+      </div>
+      <input type="text" id="historyFilterInput" placeholder="筛选历史记录（输入名称、字母或房间号）" style="font-size:13px;padding:7px 10px;" />
+      <div class="history-list" id="historyList"></div>
+      <div class="modal-footer" style="justify-content:space-between;">
+        <button id="clearHistoryBtn" class="danger">清空全部历史</button>
+        <button id="historyCloseBtn">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Single Label Edit Modal -->
+  <div class="modal-mask" id="editModal">
+    <div class="modal-box">
+      <h3>
+        <span>编辑楼栋标签</span>
+        <span id="editModalId" style="font-size:12px;color:var(--muted);">B1</span>
+      </h3>
+      <input type="text" id="editModalInput" placeholder="输入新的楼栋名称" />
+      <div class="modal-footer">
+        <button id="editCancelBtn">取消</button>
+        <button id="editSaveBtn" class="primary">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Batch Edit Modal -->
+  <div class="modal-mask" id="batchModal">
+    <div class="modal-box" style="max-width:480px;">
+      <h3>
+        <span>批量自定义标签</span>
+        <span style="font-size:12px;font-weight:400;color:var(--muted);">共 21 项</span>
+      </h3>
+      <div class="batch-list" id="batchList"></div>
+      <div class="modal-footer">
+        <button id="batchCancelBtn">取消</button>
+        <button id="batchSaveBtn" class="primary">保存全部</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Copy / View Modal -->
+  <div class="modal-mask" id="copyModal">
+    <div class="modal-box" style="max-width:480px;">
+      <h3>
+        <span>当前楼栋标签清单</span>
+        <span id="copyModalStatus" style="font-size:12px;font-weight:400;color:var(--muted);">请按 Ctrl+C / Cmd+C 复制</span>
+      </h3>
+      <textarea id="copyTextarea" readonly></textarea>
+      <div class="modal-footer">
+        <button id="modalCopyBtn" class="primary">一键复制</button>
+        <button id="modalCloseBtn">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">已复制</div>
+
+  <script>
+    const STORAGE_KEY = "school_svg_map_labels_v6";
+    const THEME_KEY = "school_svg_map_theme_v1";
+    const HISTORY_KEY = "school_svg_map_history_v1";
+
+    // 11 Calibration Control Points (Amap GCJ-02 lon/lat -> SVG x/y)
+    const CALIBRATION_POINTS = [
+      { id: "P1",  name: "中德D楼左下路口", lon: 121.694593, lat: 30.925740, x: 313, y: 223 },
+      { id: "P2",  name: "中德D楼右下路口", lon: 121.696012, lat: 30.926095, x: 500, y: 223 },
+      { id: "P3",  name: "事务楼下方路口",   lon: 121.694136, lat: 30.924213, x: 200, y: 425 },
+      { id: "P4",  name: "体育馆东南路口",   lon: 121.695068, lat: 30.924456, x: 313, y: 425 },
+      { id: "P5",  name: "绿地东南角路口",   lon: 121.696471, lat: 30.924822, x: 500, y: 425 },
+      { id: "P6",  name: "图文中心西北路口", lon: 121.694583, lat: 30.923179, x: 200, y: 549 },
+      { id: "P7",  name: "计算机楼西北路口", lon: 121.696724, lat: 30.923779, x: 500, y: 549 },
+      { id: "P8",  name: "第二食堂左下路口", lon: 121.697713, lat: 30.924223, x: 612, y: 538 },
+      { id: "P9",  name: "19寝室楼东南端",   lon: 121.699055, lat: 30.924575, x: 832, y: 538 },
+      { id: "P10", name: "图文中心右下路口", lon: 121.695561, lat: 30.922430, x: 313, y: 704 },
+      { id: "P11", name: "教学楼东南路口",   lon: 121.698196, lat: 30.922996, x: 612, y: 704 }
+    ];
+
+    const SIM_PRESETS = [
+      { title: "室外体育场旁", lon: 121.694050, lat: 30.926150, type: "gcj02" },
+      { title: "中德楼群路口", lon: 121.694593, lat: 30.925740, type: "gcj02" },
+      { title: "第二食堂门口", lon: 121.697950, lat: 30.924320, type: "gcj02" },
+      { title: "图文信息中心旁", lon: 121.694850, lat: 30.922820, type: "gcj02" },
+      { title: "19寝室楼南侧", lon: 121.698900, lat: 30.924520, type: "gcj02" }
+    ];
+
+    const GROUPS = {
+      B2: {
+        id: "B2",
+        name: "B2 连体楼",
+        outlinePath: "M 344 26 L 368 26 L 368 198 L 375 198 L 375 183 L 383 183 L 383 198 L 392 198 L 392 26 L 417 26 L 417 198 L 426 198 L 426 183 L 434 183 L 434 198 L 441 198 L 441 26 L 465 26 L 465 215 L 344 215 Z",
+        dividers: [
+          [344, 198, 368, 198],
+          [392, 198, 417, 198],
+          [441, 198, 465, 198]
+        ],
+        routeCenter: [405, 204],
+        gates: [[405, 223], [313, 160], [500, 160]]
+      }
+    };
+
+    const DEFAULT_BUILDINGS = [
+      {
+        id: "B1", label: "室外体育场", aliases: "跑道,操场", role: "track",
+        type: "rect", attrs: { x: 189, y: 16, width: 100, height: 240, rx: 50, ry: 50 },
+        center: [239, 136], gates: [[313, 175]]
+      },
+      {
+        id: "B2-1", groupId: "B2", label: "中德E楼", aliases: "e,E", role: "grey",
+        type: "rect", attrs: { x: 344, y: 26, width: 24, height: 172 },
+        center: [356, 102], routeCenter: GROUPS.B2.routeCenter, gates: GROUPS.B2.gates
+      },
+      {
+        id: "B2-2", groupId: "B2", label: "中德F楼", aliases: "f,F", role: "grey",
+        type: "rect", attrs: { x: 392, y: 26, width: 25, height: 172 },
+        center: [404.5, 126], routeCenter: GROUPS.B2.routeCenter, gates: GROUPS.B2.gates
+      },
+      {
+        id: "B2-3", groupId: "B2", label: "中德G楼", aliases: "g,G", role: "grey",
+        type: "rect", attrs: { x: 441, y: 26, width: 24, height: 172 },
+        center: [453, 102], routeCenter: GROUPS.B2.routeCenter, gates: GROUPS.B2.gates
+      },
+      {
+        id: "B2-4", groupId: "B2", label: "中德D楼", aliases: "d,D", role: "grey",
+        type: "path",
+        attrs: { d: "M 344 198 L 375 198 L 375 183 L 383 183 L 383 198 L 426 198 L 426 183 L 434 183 L 434 198 L 465 198 L 465 215 L 344 215 Z" },
+        center: [404.5, 206.5], routeCenter: GROUPS.B2.routeCenter, gates: GROUPS.B2.gates
+      },
+      {
+        id: "B3", label: "事务楼", aliases: "w,W", role: "grey",
+        type: "path",
+        attrs: { d: "M 59 264 L 98 264 L 98 388 L 158 388 L 158 418 L 59 418 Z" },
+        center: [79, 396], gates: [[108, 425]]
+      },
+      {
+        id: "B4", label: "综合体育馆", aliases: "v,V", role: "grey",
+        type: "rect", attrs: { x: 150, y: 269, width: 156, height: 92 },
+        center: [228, 315], gates: [[228, 425], [313, 315]]
+      },
+      {
+        id: "B5", label: "中德A楼", aliases: "a,A", role: "grey",
+        type: "path",
+        attrs: { d: "M 344 229 L 360 229 L 360 237 L 369 237 L 369 245 L 376 245 L 376 278 L 369 278 L 369 301 L 344 301 Z" },
+        center: [358, 258], gates: [[356, 223], [356, 320], [313, 265]]
+      },
+      {
+        id: "B6", label: "中德B楼", aliases: "b,B", role: "grey",
+        type: "rect", attrs: { x: 384, y: 277, width: 41, height: 24 },
+        center: [405, 289], gates: [[405, 320]]
+      },
+      {
+        id: "B7", label: "中德C楼", aliases: "c,C", role: "grey",
+        type: "path",
+        attrs: { d: "M 465 229 L 449 229 L 449 237 L 440 237 L 440 245 L 433 245 L 433 278 L 440 278 L 440 301 L 465 301 Z" },
+        center: [451, 258], gates: [[453, 223], [453, 320], [500, 265]]
+      },
+      {
+        id: "B9", label: "综合实训楼", aliases: "k,K", role: "grey",
+        type: "path",
+        attrs: { d: "M 514 461 L 597 461 L 597 534 L 514 534 L 514 509 L 572 509 L 572 486 L 514 486 Z" },
+        center: [556, 498], gates: [[500, 498], [556, 447], [556, 549], [612, 498]]
+      },
+      {
+        id: "B10", label: "图文信息中心", aliases: "t,T", role: "grey",
+        type: "path",
+        attrs: { d: "M 228 640.5 A 41 41 0 1 1 246 648.4 L 246 666 L 237 666 L 237 680 L 228 680 Z" },
+        center: [253, 608], gates: [[256, 549], [200, 615], [313, 615], [256, 704]]
+      },
+      {
+        id: "B11", label: "实训中心北楼", aliases: "n,N", role: "grey",
+        type: "path",
+        attrs: { d: "M 341 562 Q 406.5 554 472 562 L 472 571 L 486 571 L 486 582 L 425 582 A 20 14 0 0 1 388 582 L 327 582 L 327 571 L 341 571 Z" },
+        center: [406, 573], gates: [[406, 549], [313, 575], [500, 575]]
+      },
+      {
+        id: "B12", label: "实训中心南楼", aliases: "s,S", role: "grey",
+        type: "path",
+        attrs: { d: "M 339 652 A 13 13 0 1 1 353 640 Q 406.5 660 460 640 A 13 13 0 1 1 474 652 L 489 676 Q 406.5 726 324 676 Z" },
+        center: [406, 680], gates: [[313, 665], [500, 665]]
+      },
+      {
+        id: "B13", label: "计算机楼", aliases: "j,J", role: "grey",
+        type: "rect", attrs: { x: 514, y: 558, width: 83, height: 25 },
+        center: [556, 571], gates: [[556, 549], [500, 570], [612, 570]]
+      },
+      {
+        id: "B14", label: "商务楼", aliases: "i,I", role: "grey",
+        type: "rect", attrs: { x: 514, y: 615, width: 83, height: 25 },
+        center: [556, 628], gates: [[500, 628], [612, 628]]
+      },
+      {
+        id: "B15", label: "教学楼", aliases: "h,H", role: "grey",
+        type: "rect", attrs: { x: 514, y: 663, width: 83, height: 25 },
+        center: [556, 676], gates: [[556, 704], [500, 675], [612, 675]]
+      },
+      {
+        id: "B16", label: "第二食堂", aliases: "新食堂,m,M", role: "grey",
+        type: "path",
+        attrs: { d: "M 679 482 L 712 482 L 712 507 L 746 507 L 746 532 L 679 532 Z" },
+        center: [705, 515], gates: [[712, 538]]
+      },
+      {
+        id: "B17", label: "19寝室楼", aliases: "19", role: "grey",
+        type: "rect", attrs: { x: 764, y: 506, width: 67, height: 26 },
+        center: [798, 519], gates: [[798, 538]]
+      },
+      {
+        id: "B18", label: "18寝室楼", aliases: "18", role: "grey",
+        type: "rect", attrs: { x: 679, y: 584, width: 67, height: 26 },
+        center: [713, 597], gates: [[712, 616]]
+      },
+      {
+        id: "B19", label: "17寝室楼", aliases: "17", role: "grey",
+        type: "rect", attrs: { x: 638, y: 622, width: 67, height: 26 },
+        center: [672, 635], gates: [[672, 616], [631, 635]]
+      }
+    ];
+
+    const ROAD_SEGMENTS = [
+      { x1: 200, y1: 425, x2: 200, y2: 704 },
+      { x1: 313, y1: 133, x2: 313, y2: 704 },
+      { x1: 500, y1: 136, x2: 500, y2: 704 },
+      { x1: 612, y1: 447, x2: 612, y2: 704 },
+      { x1: 631, y1: 616, x2: 631, y2: 654 },
+      { x1: 313, y1: 223, x2: 500, y2: 223 },
+      { x1: 313, y1: 320, x2: 500, y2: 320 },
+      { x1: 58,  y1: 425, x2: 500, y2: 425 },
+      { x1: 500, y1: 447, x2: 612, y2: 447 },
+      { x1: 612, y1: 538, x2: 832, y2: 538 },
+      { x1: 200, y1: 549, x2: 612, y2: 549 },
+      { x1: 612, y1: 616, x2: 748, y2: 616 },
+      { x1: 612, y1: 654, x2: 631, y2: 654 },
+      { x1: 200, y1: 704, x2: 313, y2: 704 },
+      { x1: 500, y1: 704, x2: 612, y2: 704 }
+    ];
+
+    let buildings = loadBuildings();
+    let searchHistory = loadHistory();
+    let historyTab = "places";
+    let selectedId = null;
+    let showLabels = true;
+    let editMode = false;
+    let editingTargetId = null;
+    let isDark = loadTheme();
+    let currentRoute = null;
+    let userLocation = null; // { x, y, snapGate: [sx, sy], nearestBuilding, isSimulated, accuracyM }
+    let view = { x: 0, y: 0, scale: 1 };
+    let viewAnimRaf = null;
+
+    // --- Coordinate Calibration Engine (WGS-84 -> GCJ-02 -> Least-Squares Affine + IDW) ---
+    function wgs84ToGcj02(lat, lon) {
+      const PI = Math.PI;
+      const a = 6378245.0;
+      const ee = 0.00669342162296594323;
+      const transformLat = (x, y) => {
+        let ret = -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
+        ret += ((20.0 * Math.sin(6.0 * x * PI) + 20.0 * Math.sin(2.0 * x * PI)) * 2.0) / 3.0;
+        ret += ((20.0 * Math.sin(y * PI) + 40.0 * Math.sin((y / 3.0) * PI)) * 2.0) / 3.0;
+        ret += ((160.0 * Math.sin((y / 12.0) * PI) + 320 * Math.sin((y * PI) / 30.0)) * 2.0) / 3.0;
+        return ret;
+      };
+      const transformLon = (x, y) => {
+        let ret = 300.0 + x + 2.0 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
+        ret += ((20.0 * Math.sin(6.0 * x * PI) + 20.0 * Math.sin(2.0 * x * PI)) * 2.0) / 3.0;
+        ret += ((20.0 * Math.sin(x * PI) + 40.0 * Math.sin((x / 3.0) * PI)) * 2.0) / 3.0;
+        ret += ((150.0 * Math.sin((x / 12.0) * PI) + 300.0 * Math.sin((x / 30.0) * PI)) * 2.0) / 3.0;
+        return ret;
+      };
+      let dLat = transformLat(lon - 105.0, lat - 35.0);
+      let dLon = transformLon(lon - 105.0, lat - 35.0);
+      const radLat = (lat / 180.0) * PI;
+      let magic = Math.sin(radLat);
+      magic = 1 - ee * magic * magic;
+      const sqrtMagic = Math.sqrt(magic);
+      dLat = (dLat * 180.0) / (((a * (1 - ee)) / (magic * sqrtMagic)) * PI);
+      dLon = (dLon * 180.0) / ((a / sqrtMagic) * Math.cos(radLat) * PI);
+      return { lat: lat + dLat, lon: lon + dLon };
+    }
+
+    function solve3x3(M, B) {
+      const A = M.map((r, i) => [...r, B[i]]);
+      for (let i = 0; i < 3; i++) {
+        let maxR = i;
+        for (let r = i + 1; r < 3; r++) {
+          if (Math.abs(A[r][i]) > Math.abs(A[maxR][i])) maxR = r;
+        }
+        [A[i], A[maxR]] = [A[maxR], A[i]];
+        const pivot = A[i][i];
+        if (Math.abs(pivot) < 1e-12) return [0, 0, 0];
+        for (let j = i; j < 4; j++) A[i][j] /= pivot;
+        for (let r = 0; r < 3; r++) {
+          if (r === i) continue;
+          const factor = A[r][i];
+          for (let j = i; j < 4; j++) A[r][j] -= factor * A[i][j];
+        }
+      }
+      return [A[0][3], A[1][3], A[2][3]];
+    }
+
+    const CALIBRATION_MODEL = (() => {
+      const n = CALIBRATION_POINTS.length;
+      const meanLon = CALIBRATION_POINTS.reduce((s, p) => s + p.lon, 0) / n;
+      const meanLat = CALIBRATION_POINTS.reduce((s, p) => s + p.lat, 0) / n;
+      const pts = CALIBRATION_POINTS.map(p => ({
+        ...p,
+        u: (p.lon - meanLon) * 1000,
+        v: (p.lat - meanLat) * 1000
+      }));
+
+      const ata = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+      const atx = [0, 0, 0];
+      const aty = [0, 0, 0];
+      pts.forEach(p => {
+        const row = [p.u, p.v, 1];
+        for (let i = 0; i < 3; i++) {
+          atx[i] += row[i] * p.x;
+          aty[i] += row[i] * p.y;
+          for (let j = 0; j < 3; j++) ata[i][j] += row[i] * row[j];
+        }
+      });
+
+      const coefX = solve3x3(ata, atx);
+      const coefY = solve3x3(ata, aty);
+
+      pts.forEach(p => {
+        p.rx = p.x - (coefX[0] * p.u + coefX[1] * p.v + coefX[2]);
+        p.ry = p.y - (coefY[0] * p.u + coefY[1] * p.v + coefY[2]);
+      });
+
+      return { meanLon, meanLat, coefX, coefY, pts };
+    })();
+
+    function gcj02ToSvg(lon, lat) {
+      const { meanLon, meanLat, coefX, coefY, pts } = CALIBRATION_MODEL;
+      const u = (lon - meanLon) * 1000;
+      const v = (lat - meanLat) * 1000;
+      const x0 = coefX[0] * u + coefX[1] * v + coefX[2];
+      const y0 = coefY[0] * u + coefY[1] * v + coefY[2];
+
+      let minD2 = Infinity;
+      let wSum = 0, rxSum = 0, rySum = 0;
+      for (const p of pts) {
+        const d2 = (u - p.u) * (u - p.u) + (v - p.v) * (v - p.v);
+        if (d2 < minD2) minD2 = d2;
+        if (d2 < 1e-10) return { x: p.x, y: p.y };
+        const w = 1 / (d2 + 0.025);
+        wSum += w;
+        rxSum += w * p.rx;
+        rySum += w * p.ry;
+      }
+
+      // Only apply local IDW residual blend when within ~500m of campus
+      if (minD2 < 25) {
+        return { x: x0 + rxSum / wSum, y: y0 + rySum / wSum };
+      }
+      return { x: x0, y: y0 };
+    }
+
+    function closestPointOnRoads(ux, uy) {
+      let best = { x: 313, y: 425, d: Infinity };
+      ROAD_SEGMENTS.forEach(s => {
+        const cx = s.y1 === s.y2 ? Math.max(s.x1, Math.min(s.x2, ux)) : s.x1;
+        const cy = s.x1 === s.x2 ? Math.max(s.y1, Math.min(s.y2, uy)) : s.y1;
+        const d = Math.hypot(cx - ux, cy - uy);
+        if (d < best.d) best = { x: Math.round(cx), y: Math.round(cy), d };
+      });
+      return [best.x, best.y];
+    }
+
+    function findNearestBuilding(ux, uy) {
+      let bestB = buildings[0], bestD = Infinity;
+      buildings.forEach(b => {
+        const d = Math.hypot(b.center[0] - ux, b.center[1] - uy);
+        if (d < bestD) { bestD = d; bestB = b; }
+      });
+      return bestB;
+    }
+
+    function applyUserLocation(lon, lat, coordType = "gcj02", isSimulated = false, accuracyM = 8) {
+      let gcj = { lon, lat };
+      if (coordType === "wgs84") gcj = wgs84ToGcj02(lat, lon);
+
+      const svgPt = gcj02ToSvg(gcj.lon, gcj.lat);
+      const inCampus = svgPt.x >= -80 && svgPt.x <= 1080 && svgPt.y >= -80 && svgPt.y <= 840;
+
+      if (!inCampus) {
+        openLocModal(
+          `检测到坐标 (${lon.toFixed(5)}, ${lat.toFixed(5)}) 换算后超出校园范围（可能当前在学校外或使用网络 IP 定位）。<br>你可以使用下方<b>「模拟定位（演示模式）」</b>体验校内效果！`,
+          true
+        );
+        return false;
+      }
+
+      const ux = Math.round(svgPt.x);
+      const uy = Math.round(svgPt.y);
+      const snapGate = closestPointOnRoads(ux, uy);
+      const nearestB = findNearestBuilding(ux, uy);
+
+      userLocation = {
+        x: ux,
+        y: uy,
+        snapGate,
+        nearestBuilding: nearestB,
+        isSimulated,
+        accuracyM
+      };
+
+      const card = document.getElementById("locCard");
+      card.classList.add("active");
+      document.getElementById("locCardText").textContent =
+        `📍 ${isSimulated ? "模拟定位" : "当前定位"}：靠近「${nearestB.label}」`;
+
+      renderRoute();
+      animateViewTo(500 - ux * Math.max(view.scale, 1.35), 390 - uy * Math.max(view.scale, 1.35), Math.max(view.scale, 1.35));
+      showToast(`${isSimulated ? "模拟定位" : "定位"}成功：靠近 ${nearestB.label}`);
+      return true;
+    }
+
+    function requestRealGeolocation() {
+      if (!navigator.geolocation) {
+        openLocModal("当前浏览器不支持 Geolocation 定位接口，请使用下方<b>模拟定位</b>演示。", true);
+        return;
+      }
+      showToast("正在请求手机/浏览器定位...");
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const { latitude, longitude, accuracy } = pos.coords;
+          const ok = applyUserLocation(longitude, latitude, "wgs84", false, accuracy || 12);
+          if (ok) document.getElementById("locModal").classList.remove("open");
+        },
+        (err) => {
+          let reason = "无法获取真实位置";
+          if (location.protocol === "file:") {
+            reason = "当前为本地 file:// 打开，浏览器出于安全限制拦截了真实定位（部署到 HTTPS 后即可正常授权）";
+          } else if (err.code === 1) {
+            reason = "定位权限被拒绝";
+          } else if (err.code === 3) {
+            reason = "获取 GPS 信号超时";
+          }
+          openLocModal(`${reason}。<br>你可以直接点击下方预设点位进行<b>模拟定位演示</b>！`, true);
+        },
+        { enableHighAccuracy: true, timeout: 7000, maximumAge: 10000 }
+      );
+    }
+
+    function openLocModal(msgHtml = null, isWarning = false) {
+      const box = document.getElementById("locStatusBox");
+      if (msgHtml) {
+        box.innerHTML = msgHtml;
+        box.style.borderColor = isWarning ? "rgba(220, 38, 38, 0.45)" : "var(--border)";
+      } else {
+        box.innerHTML = "可点击下方预设点位模拟你在校园中的位置，或粘贴经纬度测试 11 组控制点的校准精度。";
+        box.style.borderColor = "var(--border)";
+      }
+      document.getElementById("locModal").classList.add("open");
+    }
+
+    function renderSimPresets() {
+      const grid = document.getElementById("simPresetGrid");
+      grid.innerHTML = "";
+      SIM_PRESETS.forEach(p => {
+        const btn = document.createElement("button");
+        btn.textContent = p.title;
+        btn.onclick = () => {
+          applyUserLocation(p.lon, p.lat, p.type, true, 6);
+          document.getElementById("locModal").classList.remove("open");
+        };
+        grid.appendChild(btn);
+      });
+    }
+
+    // --- Core Map & Persistence ---
+    function loadTheme() {
+      try { return localStorage.getItem(THEME_KEY) === "dark"; } catch (e) { return false; }
+    }
+
+    function loadBuildings() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+        if (saved && Array.isArray(saved)) {
+          return DEFAULT_BUILDINGS.map(def => {
+            const found = saved.find(s => s.id === def.id);
+            return found ? { ...def, label: found.label || def.label } : { ...def };
+          });
+        }
+      } catch (e) {}
+      return DEFAULT_BUILDINGS.map(b => ({ ...b }));
+    }
+
+    function saveBuildings() {
+      const minimal = buildings.map(b => ({ id: b.id, label: b.label }));
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(minimal)); } catch (e) {}
+    }
+
+    function loadHistory() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(HISTORY_KEY) || "null");
+        if (saved && Array.isArray(saved.places) && Array.isArray(saved.routes)) return saved;
+      } catch (e) {}
+      return { places: [], routes: [] };
+    }
+
+    function saveHistory() {
+      try { localStorage.setItem(HISTORY_KEY, JSON.stringify(searchHistory)); } catch (e) {}
+    }
+
+    function recordPlaceHistory(raw, building, room) {
+      const cleanRaw = (raw || "").trim();
+      if (!cleanRaw || !building || building.id === "MY_POS") return;
+      const now = Date.now();
+      searchHistory.places = searchHistory.places.filter(p => p.raw.toLowerCase() !== cleanRaw.toLowerCase());
+      searchHistory.places.unshift({
+        raw: cleanRaw, buildingId: building.id, label: building.label, room: room || "", time: now
+      });
+      if (searchHistory.places.length > 40) searchHistory.places.length = 40;
+      saveHistory();
+    }
+
+    function recordRouteHistory(startRaw, endRaw, startParsed, endParsed) {
+      const sRaw = (startRaw || "").trim();
+      const eRaw = (endRaw || "").trim();
+      if (!sRaw || !eRaw || startParsed.building.id === "MY_POS" || endParsed.building.id === "MY_POS") return;
+      const now = Date.now();
+      const key = `${sRaw.toLowerCase()}->${eRaw.toLowerCase()}`;
+      searchHistory.routes = searchHistory.routes.filter(
+        r => `${r.startRaw.toLowerCase()}->${r.endRaw.toLowerCase()}` !== key
+      );
+      searchHistory.routes.unshift({
+        startRaw: sRaw, endRaw: eRaw,
+        startLabel: startParsed.building.label, startRoom: startParsed.room || "",
+        endLabel: endParsed.building.label, endRoom: endParsed.room || "",
+        time: now
+      });
+      if (searchHistory.routes.length > 40) searchHistory.routes.length = 40;
+      saveHistory();
+    }
+
+    function formatTime(ts) {
+      const d = new Date(ts);
+      const pad = n => String(n).padStart(2, "0");
+      return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function openHistoryModal() {
+      document.getElementById("historyFilterInput").value = "";
+      renderHistoryModal();
+      document.getElementById("historyModal").classList.add("open");
+    }
+
+    function renderHistoryModal() {
+      const listEl = document.getElementById("historyList");
+      const filter = (document.getElementById("historyFilterInput").value || "").trim().toLowerCase();
+      document.getElementById("tabPlacesBtn").classList.toggle("active", historyTab === "places");
+      document.getElementById("tabRoutesBtn").classList.toggle("active", historyTab === "routes");
+
+      document.getElementById("historyCountText").textContent = `${searchHistory.places.length} 个地点 · ${searchHistory.routes.length} 条路线`;
+      listEl.innerHTML = "";
+
+      if (historyTab === "places") {
+        const items = searchHistory.places.filter(p => {
+          if (!filter) return true;
+          const b = buildings.find(x => x.id === p.buildingId);
+          const curLabel = b ? b.label : p.label;
+          return p.raw.toLowerCase().includes(filter) || curLabel.toLowerCase().includes(filter) || p.room.toLowerCase().includes(filter);
+        });
+
+        if (items.length === 0) {
+          const empty = document.createElement("div");
+          empty.className = "history-empty";
+          empty.textContent = filter ? "没有匹配的地点搜索记录" : "暂无搜过的地点记录，输入起点或终点搜索后会自动保存";
+          listEl.appendChild(empty);
+          return;
+        }
+
+        items.forEach(p => {
+          const b = buildings.find(x => x.id === p.buildingId);
+          const curLabel = b ? b.label : p.label;
+
+          const card = document.createElement("div");
+          card.className = "h-card";
+
+          const main = document.createElement("div");
+          main.className = "h-main";
+          const title = document.createElement("div");
+          title.className = "h-title";
+          title.textContent = p.raw;
+          const sub = document.createElement("div");
+          sub.className = "h-sub";
+          sub.textContent = `${curLabel}${p.room ? ` · ${p.room}` : ""} · ${formatTime(p.time)}`;
+          main.append(title, sub);
+
+          const actions = document.createElement("div");
+          actions.className = "h-actions";
+
+          const locateBtn = document.createElement("button");
+          locateBtn.textContent = "定位";
+          locateBtn.onclick = () => {
+            document.getElementById("historyModal").classList.remove("open");
+            if (b) { selectBuilding(b.id); focusBuilding(b); }
+          };
+
+          const asStartBtn = document.createElement("button");
+          asStartBtn.textContent = "设为起点";
+          asStartBtn.onclick = () => {
+            document.getElementById("startInput").value = p.raw;
+            document.getElementById("historyModal").classList.remove("open");
+            if (document.getElementById("endInput").value.trim()) planRoute();
+            else if (b) { selectBuilding(b.id); focusBuilding(b); }
+          };
+
+          const asEndBtn = document.createElement("button");
+          asEndBtn.textContent = "设为终点";
+          asEndBtn.onclick = () => {
+            document.getElementById("endInput").value = p.raw;
+            document.getElementById("historyModal").classList.remove("open");
+            if (document.getElementById("startInput").value.trim()) planRoute();
+            else if (b) { selectBuilding(b.id); focusBuilding(b); }
+          };
+
+          const delBtn = document.createElement("button");
+          delBtn.className = "danger";
+          delBtn.textContent = "✕";
+          delBtn.title = "删除该条记录";
+          delBtn.onclick = () => {
+            searchHistory.places = searchHistory.places.filter(x => x.raw !== p.raw);
+            saveHistory();
+            renderHistoryModal();
+          };
+
+          actions.append(locateBtn, asStartBtn, asEndBtn, delBtn);
+          card.append(main, actions);
+          listEl.appendChild(card);
+        });
+      } else {
+        const items = searchHistory.routes.filter(r => {
+          if (!filter) return true;
+          return r.startRaw.toLowerCase().includes(filter) || r.endRaw.toLowerCase().includes(filter) ||
+                 r.startLabel.toLowerCase().includes(filter) || r.endLabel.toLowerCase().includes(filter);
+        });
+
+        if (items.length === 0) {
+          const empty = document.createElement("div");
+          empty.className = "history-empty";
+          empty.textContent = filter ? "没有匹配的路线历史记录" : "暂无历史路线记录，成功规划路线后会自动保存";
+          listEl.appendChild(empty);
+          return;
+        }
+
+        items.forEach(r => {
+          const card = document.createElement("div");
+          card.className = "h-card";
+
+          const main = document.createElement("div");
+          main.className = "h-main";
+          const title = document.createElement("div");
+          title.className = "h-title";
+          title.textContent = `${r.startRaw} → ${r.endRaw}`;
+          const sub = document.createElement("div");
+          sub.className = "h-sub";
+          const sDesc = `${r.startLabel}${r.startRoom ? `(${r.startRoom})` : ""}`;
+          const eDesc = `${r.endLabel}${r.endRoom ? `(${r.endRoom})` : ""}`;
+          sub.textContent = `${sDesc} → ${eDesc} · ${formatTime(r.time)}`;
+          main.append(title, sub);
+
+          const actions = document.createElement("div");
+          actions.className = "h-actions";
+
+          const goBtn = document.createElement("button");
+          goBtn.className = "primary";
+          goBtn.textContent = "复现路线";
+          goBtn.onclick = () => {
+            document.getElementById("startInput").value = r.startRaw;
+            document.getElementById("endInput").value = r.endRaw;
+            document.getElementById("historyModal").classList.remove("open");
+            planRoute();
+          };
+
+          const delBtn = document.createElement("button");
+          delBtn.className = "danger";
+          delBtn.textContent = "✕";
+          delBtn.title = "删除该条记录";
+          delBtn.onclick = () => {
+            const k = `${r.startRaw.toLowerCase()}->${r.endRaw.toLowerCase()}`;
+            searchHistory.routes = searchHistory.routes.filter(x => `${x.startRaw.toLowerCase()}->${x.endRaw.toLowerCase()}` !== k);
+            saveHistory();
+            renderHistoryModal();
+          };
+
+          actions.append(goBtn, delBtn);
+          card.append(main, actions);
+          listEl.appendChild(card);
+        });
+      }
+    }
+
+    function getThemePalette() {
+      if (isDark) {
+        return {
+          mapBg: "#0f172a",
+          road: "#94a3b8",
+          stroke: "#cbd5e1",
+          structStroke: "#e2e8f0",
+          greyFill: "#475569",
+          trackFill: "#ef4444",
+          greenFill: "#84cc16",
+          dividerStroke: "rgba(241,245,249,0.7)"
+        };
+      }
+      return {
+        mapBg: "#ffffff",
+        road: "#b8b8b8",
+        stroke: "#222222",
+        structStroke: "#222222",
+        greyFill: "#808080",
+        trackFill: "#ed1c24",
+        greenFill: "#b5e61d",
+        dividerStroke: "rgba(255,255,255,0.6)"
+      };
+    }
+
+    function getBuildingFill(b) {
+      const p = getThemePalette();
+      if (b.role === "track") return p.trackFill;
+      return p.greyFill;
+    }
+
+    function applyTheme() {
+      document.body.classList.toggle("dark", isDark);
+      document.getElementById("themeToggleBtn").textContent = isDark ? "☀️ 白天模式" : "🌙 黑夜模式";
+
+      const p = getThemePalette();
+      document.getElementById("mapBgRect").setAttribute("fill", p.mapBg);
+      document.getElementById("structLayer").setAttribute("stroke", p.structStroke);
+      const greenRect = document.getElementById("greenDecorRect");
+      greenRect.setAttribute("fill", p.greenFill);
+      greenRect.setAttribute("stroke", p.stroke);
+
+      renderRoads();
+      renderBuildings();
+      renderRoute();
+      renderSidebarList();
+    }
+
+    function getRoutePoint(b) {
+      return b.routeCenter || b.center;
+    }
+
+    function isSameComplex(a, b) {
+      return a.id === b.id || (a.groupId && b.groupId && a.groupId === b.groupId);
+    }
+
+    function buildRoadGraph() {
+      const nodes = new Map();
+      const addNode = (x, y) => {
+        const key = `${x},${y}`;
+        if (!nodes.has(key)) nodes.set(key, { key, x, y, neighbors: [] });
+        return nodes.get(key);
+      };
+
+      const hSegs = ROAD_SEGMENTS.filter(s => s.y1 === s.y2);
+      const vSegs = ROAD_SEGMENTS.filter(s => s.x1 === s.x2);
+
+      ROAD_SEGMENTS.forEach(s => { addNode(s.x1, s.y1); addNode(s.x2, s.y2); });
+      hSegs.forEach(h => {
+        vSegs.forEach(v => {
+          if (v.x1 >= h.x1 && v.x1 <= h.x2 && h.y1 >= v.y1 && h.y1 <= v.y2) addNode(v.x1, h.y1);
+        });
+      });
+      buildings.forEach(b => b.gates.forEach(([gx, gy]) => addNode(gx, gy)));
+      if (userLocation) addNode(userLocation.snapGate[0], userLocation.snapGate[1]);
+
+      const connect = (a, b, w) => {
+        if (a.key === b.key) return;
+        a.neighbors.push({ key: b.key, weight: w });
+        b.neighbors.push({ key: a.key, weight: w });
+      };
+
+      hSegs.forEach(h => {
+        const pts = [...nodes.values()].filter(n => n.y === h.y1 && n.x >= h.x1 && n.x <= h.x2).sort((a, b) => a.x - b.x);
+        for (let i = 0; i < pts.length - 1; i++) connect(pts[i], pts[i + 1], pts[i + 1].x - pts[i].x);
+      });
+
+      vSegs.forEach(v => {
+        const pts = [...nodes.values()].filter(n => n.x === v.x1 && n.y >= v.y1 && n.y <= v.y2).sort((a, b) => a.y - b.y);
+        for (let i = 0; i < pts.length - 1; i++) connect(pts[i], pts[i + 1], pts[i + 1].y - pts[i].y);
+      });
+
+      return nodes;
+    }
+
+    function findPath(startB, endB) {
+      const nodes = buildRoadGraph();
+      const sPt = getRoutePoint(startB);
+      const ePt = getRoutePoint(endB);
+      const startKey = `START_${startB.id}`;
+      const endKey = `END_${endB.id}`;
+
+      nodes.set(startKey, { key: startKey, x: sPt[0], y: sPt[1], neighbors: [] });
+      nodes.set(endKey, { key: endKey, x: ePt[0], y: ePt[1], neighbors: [] });
+
+      startB.gates.forEach(([gx, gy]) => {
+        const d = Math.hypot(gx - sPt[0], gy - sPt[1]) * 0.25;
+        nodes.get(startKey).neighbors.push({ key: `${gx},${gy}`, weight: d });
+      });
+
+      endB.gates.forEach(([gx, gy]) => {
+        const d = Math.hypot(gx - ePt[0], gy - ePt[1]) * 0.25;
+        nodes.get(`${gx},${gy}`).neighbors.push({ key: endKey, weight: d });
+      });
+
+      const dist = new Map();
+      const prev = new Map();
+      const unvisited = new Set(nodes.keys());
+      for (const k of unvisited) dist.set(k, Infinity);
+      dist.set(startKey, 0);
+
+      while (unvisited.size > 0) {
+        let u = null, best = Infinity;
+        for (const k of unvisited) {
+          const d = dist.get(k);
+          if (d < best) { best = d; u = k; }
+        }
+        if (u === null || u === endKey || best === Infinity) break;
+        unvisited.delete(u);
+
+        for (const edge of nodes.get(u).neighbors) {
+          if (!unvisited.has(edge.key)) continue;
+          const alt = best + edge.weight;
+          if (alt < dist.get(edge.key)) {
+            dist.set(edge.key, alt);
+            prev.set(edge.key, u);
+          }
+        }
+      }
+
+      if (!prev.has(endKey)) return null;
+      const fullKeys = [];
+      let cur = endKey;
+      while (cur) { fullKeys.unshift(cur); cur = prev.get(cur); }
+
+      const roadNodes = fullKeys.slice(1, -1).map(k => nodes.get(k));
+      let roadDist = 0;
+      for (let i = 0; i < roadNodes.length - 1; i++) {
+        roadDist += Math.hypot(roadNodes[i + 1].x - roadNodes[i].x, roadNodes[i + 1].y - roadNodes[i].y);
+      }
+      return { roadNodes, roadDist };
+    }
+
+    function resolveLocation(rawInput) {
+      const text = (rawInput || "").trim();
+      if (!text) return null;
+      const lower = text.toLowerCase();
+
+      if ((text === "我的位置" || lower === "my location" || text === "当前位置") && userLocation) {
+        return {
+          building: {
+            id: "MY_POS",
+            label: "我的位置",
+            center: [userLocation.x, userLocation.y],
+            gates: [userLocation.snapGate]
+          },
+          room: ""
+        };
+      }
+
+      for (const b of buildings) {
+        if (lower === b.id.toLowerCase()) return { building: b, room: "" };
+      }
+
+      const candidates = [];
+      buildings.forEach(b => {
+        const rawNames = [b.label, ...(b.aliases ? b.aliases.split(/[,，、\s]+/) : [])]
+          .map(s => s.trim())
+          .filter(Boolean);
+
+        const keys = new Set();
+        rawNames.forEach(name => {
+          keys.add(name);
+          const stripped = name.replace(/(号楼|教学楼|实验楼|实训楼|楼|栋|馆|室)$/g, "").trim();
+          if (stripped) {
+            keys.add(stripped);
+            keys.add(stripped + "楼");
+            keys.add(stripped + "号楼");
+          }
+        });
+
+        keys.forEach(k => candidates.push({ key: k, keyLower: k.toLowerCase(), building: b }));
+      });
+
+      candidates.sort((a, b) => b.keyLower.length - a.keyLower.length);
+
+      for (const c of candidates) {
+        if (lower.startsWith(c.keyLower)) {
+          const rest = text.slice(c.key.length).replace(/^[\s\-—:：]+/, "").trim();
+          return { building: c.building, room: rest };
+        }
+      }
+
+      for (const c of candidates) {
+        if (c.keyLower.length >= 2 && lower.includes(c.keyLower)) {
+          const rest = text.replace(new RegExp(escapeRegExp(c.key), "i"), "").trim();
+          return { building: c.building, room: rest };
+        }
+      }
+
+      return null;
+    }
+
+    function escapeRegExp(str) {
+      return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, s => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+      }[s]));
+    }
+
+    const SVG_NS = "http://www.w3.org/2000/svg";
+    function svgEl(tag, attrs = {}) {
+      const el = document.createElementNS(SVG_NS, tag);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+      return el;
+    }
+
+    function estimateBadgeWidth(str) {
+      let w = 0;
+      for (const ch of str) w += ch.charCodeAt(0) > 127 ? 10.2 : 6.2;
+      return Math.max(28, Math.ceil(w + 11));
+    }
+
+    function renderRoads() {
+      const layer = document.getElementById("roadsLayer");
+      const p = getThemePalette();
+      layer.innerHTML = "";
+      ROAD_SEGMENTS.forEach(s => {
+        layer.appendChild(svgEl("line", {
+          x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2,
+          stroke: p.road, "stroke-width": "2.4", "stroke-linecap": "square"
+        }));
+      });
+    }
+
+    function renderBuildings() {
+      const bLayer = document.getElementById("buildingsLayer");
+      const gLayer = document.getElementById("groupOverlayLayer");
+      const lLayer = document.getElementById("labelsLayer");
+      const p = getThemePalette();
+      bLayer.innerHTML = "";
+      gLayer.innerHTML = "";
+      lLayer.innerHTML = "";
+
+      buildings.forEach(b => {
+        const isSub = Boolean(b.groupId);
+        const shape = svgEl(b.type, {
+          ...b.attrs,
+          id: `shape-${b.id}`,
+          fill: getBuildingFill(b),
+          stroke: isSub ? "none" : p.stroke,
+          "stroke-width": isSub ? "0" : "1.35",
+          class: getShapeClass(b)
+        });
+        shape.addEventListener("click", (e) => {
+          e.stopPropagation();
+          onBuildingClick(b.id, false);
+        });
+        bLayer.appendChild(shape);
+      });
+
+      Object.values(GROUPS).forEach(grp => {
+        grp.dividers.forEach(([x1, y1, x2, y2]) => {
+          gLayer.appendChild(svgEl("line", {
+            x1, y1, x2, y2,
+            stroke: p.dividerStroke, "stroke-width": "1.2", "stroke-dasharray": "3 2",
+            "pointer-events": "none"
+          }));
+        });
+
+        let outlineCls = "group-outline";
+        if (currentRoute?.startB.groupId === grp.id) outlineCls += " is-start";
+        if (currentRoute?.endB.groupId === grp.id) outlineCls += " is-end";
+        gLayer.appendChild(svgEl("path", {
+          id: `group-outline-${grp.id}`,
+          d: grp.outlinePath,
+          class: outlineCls
+        }));
+      });
+
+      if (showLabels) {
+        buildings.forEach(b => {
+          const textStr = b.label || b.id;
+          const badgeW = estimateBadgeWidth(textStr);
+          const g = svgEl("g", { class: "label-group", transform: `translate(${b.center[0]}, ${b.center[1]})` });
+          g.appendChild(svgEl("rect", {
+            x: -badgeW / 2, y: -9, width: badgeW, height: 18, rx: 4.5, class: "label-bg"
+          }));
+          const txt = svgEl("text", { x: 0, y: 0, class: "label-text" });
+          txt.textContent = textStr;
+          g.appendChild(txt);
+          g.addEventListener("click", (e) => {
+            e.stopPropagation();
+            onBuildingClick(b.id, false);
+          });
+          lLayer.appendChild(g);
+        });
+      }
+    }
+
+    function onBuildingClick(id, shouldFocus = false) {
+      selectBuilding(id);
+      if (shouldFocus) {
+        const b = buildings.find(x => x.id === id);
+        if (b) focusBuilding(b);
+      }
+      if (editMode) {
+        openSingleEditModal(id);
+      }
+    }
+
+    function getShapeClass(b) {
+      let cls = "building-shape";
+      if (b.groupId) cls += " sub-part";
+      if (selectedId === b.id) cls += " selected";
+      if (currentRoute?.startB.id === b.id) cls += " is-start";
+      if (currentRoute?.endB.id === b.id) cls += " is-end";
+      return cls;
+    }
+
+    function renderRoute() {
+      const rLayer = document.getElementById("routeLayer");
+      const pLayer = document.getElementById("pinsLayer");
+      rLayer.innerHTML = "";
+      pLayer.innerHTML = "";
+
+      if (currentRoute) {
+        const { startB, endB, roadNodes, roadDist } = currentRoute;
+        const sPt = getRoutePoint(startB);
+        const ePt = getRoutePoint(endB);
+
+        if (roadNodes && roadNodes.length > 0) {
+          const firstGate = roadNodes[0];
+          const lastGate = roadNodes[roadNodes.length - 1];
+
+          rLayer.appendChild(svgEl("line", {
+            x1: sPt[0], y1: sPt[1], x2: firstGate.x, y2: firstGate.y,
+            class: "route-gate-line"
+          }));
+          rLayer.appendChild(svgEl("line", {
+            x1: lastGate.x, y1: lastGate.y, x2: ePt[0], y2: ePt[1],
+            class: "route-gate-line"
+          }));
+
+          const ptsStr = roadNodes.map(n => `${n.x},${n.y}`).join(" ");
+          rLayer.appendChild(svgEl("polyline", { points: ptsStr, class: "route-line-main" }));
+          rLayer.appendChild(svgEl("polyline", { points: ptsStr, class: "route-line-flow" }));
+
+          for (let i = 0; i < roadNodes.length - 1; i++) {
+            const a = roadNodes[i];
+            const b = roadNodes[i + 1];
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const len = Math.hypot(dx, dy);
+            if (len < 24) continue;
+            const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+            const count = Math.max(1, Math.floor(len / 75));
+            for (let j = 1; j <= count; j++) {
+              const t = j / (count + 1);
+              const ax = a.x + dx * t;
+              const ay = a.y + dy * t;
+              rLayer.appendChild(svgEl("polygon", {
+                points: "-4,-3.5 5,0 -4,3.5 -2,0",
+                transform: `translate(${ax.toFixed(1)}, ${ay.toFixed(1)}) rotate(${angle.toFixed(1)})`,
+                class: "route-arrow"
+              }));
+            }
+          }
+
+          if (roadNodes.length >= 2 && roadDist > 1) {
+            const dPath = `M ${roadNodes.map(n => `${n.x} ${n.y}`).join(" L ")}`;
+            const walker = svgEl("circle", { r: 4.5, class: "route-walker" });
+            const dur = Math.max(1.8, Math.min(6.5, roadDist / 95)).toFixed(2);
+            walker.appendChild(svgEl("animateMotion", {
+              dur: `${dur}s`,
+              repeatCount: "indefinite",
+              path: dPath
+            }));
+            rLayer.appendChild(walker);
+          }
+        }
+
+        if (startB.id !== "MY_POS") drawPin(pLayer, sPt[0], sPt[1] - 18, "#16a34a", "起");
+        if (endB.id !== "MY_POS") drawPin(pLayer, ePt[0], ePt[1] - 18, "#dc2626", "终");
+      }
+
+      if (userLocation) {
+        const g = svgEl("g", { transform: `translate(${userLocation.x}, ${userLocation.y})` });
+        const accR = Math.min(45, Math.max(16, userLocation.accuracyM * 1.1));
+        const pulse = svgEl("circle", { cx: 0, cy: 0, r: accR, class: "user-loc-ring" });
+        pulse.appendChild(svgEl("animate", {
+          attributeName: "r", values: `${Math.round(accR * 0.65)};${accR};${Math.round(accR * 0.65)}`,
+          dur: "2.2s", repeatCount: "indefinite"
+        }));
+        g.appendChild(pulse);
+        g.appendChild(svgEl("circle", { cx: 0, cy: 0, r: 8.5, class: "user-loc-dot" }));
+        const t = svgEl("text", {
+          x: 0, y: 0.5, fill: isDark ? "#0f172a" : "#ffffff", "font-size": "9", "font-weight": "700",
+          "text-anchor": "middle", "dominant-baseline": "central"
+        });
+        t.textContent = "我";
+        g.appendChild(t);
+        pLayer.appendChild(g);
+      }
+    }
+
+    function drawPin(parent, x, y, color, text) {
+      const g = svgEl("g", { transform: `translate(${x}, ${y})` });
+      g.appendChild(svgEl("circle", { cx: 0, cy: 0, r: 10, fill: color, stroke: "#fff", "stroke-width": 2 }));
+      const t = svgEl("text", {
+        x: 0, y: 0.5, fill: "#fff", "font-size": "10", "font-weight": "700",
+        "text-anchor": "middle", "dominant-baseline": "central"
+      });
+      t.textContent = text;
+      g.appendChild(t);
+      parent.appendChild(g);
+    }
+
+    function renderSidebarList() {
+      const list = document.getElementById("buildingList");
+      const datalist = document.getElementById("buildingDatalist");
+      list.innerHTML = "";
+      datalist.innerHTML = "";
+
+      if (userLocation) {
+        const myOpt = document.createElement("option");
+        myOpt.value = "我的位置";
+        datalist.appendChild(myOpt);
+      }
+
+      buildings.forEach(b => {
+        const opt = document.createElement("option");
+        opt.value = b.label;
+        datalist.appendChild(opt);
+
+        const item = document.createElement("div");
+        item.className = "b-item"
+          + (selectedId === b.id ? " selected" : "")
+          + (b.groupId ? " in-group" : "");
+        item.dataset.id = b.id;
+        item.addEventListener("click", () => onBuildingClick(b.id, true));
+
+        const badge = document.createElement("span");
+        badge.className = "b-id";
+        badge.style.background = getBuildingFill(b);
+        badge.textContent = b.id;
+
+        const name = document.createElement("span");
+        name.className = "b-name";
+        name.textContent = b.label;
+
+        const hint = document.createElement("span");
+        hint.className = "b-edit-hint";
+        hint.textContent = "点击编辑";
+
+        item.append(badge, name, hint);
+        list.appendChild(item);
+      });
+    }
+
+    function updateBuildingLabel(id, newLabel) {
+      const b = buildings.find(item => item.id === id);
+      if (!b) return;
+      b.label = newLabel.trim() || id;
+      saveBuildings();
+      renderBuildings();
+      renderSidebarList();
+      if (selectedId === id) {
+        document.getElementById("selLabelText").textContent = b.label;
+      }
+    }
+
+    function selectBuilding(id, scrollSidebar = true) {
+      selectedId = id;
+      const b = buildings.find(x => x.id === id);
+      const card = document.getElementById("selectionCard");
+
+      if (b && !editMode) {
+        card.classList.add("active");
+        document.getElementById("selLabelText").textContent = b.label;
+        document.getElementById("selIdText").textContent = b.groupId ? `(${b.id} · 归属${b.groupId}统一路线)` : `(${b.id})`;
+      } else {
+        card.classList.remove("active");
+      }
+
+      buildings.forEach(item => {
+        const el = document.getElementById(`shape-${item.id}`);
+        if (el) el.setAttribute("class", getShapeClass(item));
+      });
+      document.querySelectorAll(".b-item").forEach(el => {
+        el.classList.toggle("selected", el.dataset.id === id);
+        if (scrollSidebar && el.dataset.id === id) {
+          el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        }
+      });
+    }
+
+    function stopViewAnim() {
+      if (viewAnimRaf) {
+        cancelAnimationFrame(viewAnimRaf);
+        viewAnimRaf = null;
+      }
+    }
+
+    function animateViewTo(tx, ty, ts, duration = 340) {
+      stopViewAnim();
+      const sx = view.x, sy = view.y, ss = view.scale;
+      const startTime = performance.now();
+      const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
+
+      function step(now) {
+        const p = Math.min(1, (now - startTime) / duration);
+        const k = easeOutCubic(p);
+        view.x = sx + (tx - sx) * k;
+        view.y = sy + (ty - sy) * k;
+        view.scale = ss + (ts - ss) * k;
+        applyTransform();
+        if (p < 1) viewAnimRaf = requestAnimationFrame(step);
+        else viewAnimRaf = null;
+      }
+      viewAnimRaf = requestAnimationFrame(step);
+    }
+
+    function focusBuilding(b) {
+      const pt = b.center;
+      const ts = Math.max(view.scale, 1.3);
+      const tx = 500 - pt[0] * ts;
+      const ty = 390 - pt[1] * ts;
+      animateViewTo(tx, ty, ts);
+    }
+
+    function focusRoute(startB, endB, roadNodes) {
+      const pts = [getRoutePoint(startB), getRoutePoint(endB)];
+      if (roadNodes) roadNodes.forEach(n => pts.push([n.x, n.y]));
+
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      pts.forEach(([x, y]) => {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      });
+
+      const pad = 95;
+      const bw = Math.max(120, (maxX - minX) + pad * 2);
+      const bh = Math.max(100, (maxY - minY) + pad * 2);
+      const ts = Math.min(1.95, Math.max(0.9, Math.min(1000 / bw, 780 / bh)));
+      const cx = (minX + maxX) / 2;
+      const cy = (minY + maxY) / 2;
+      animateViewTo(500 - cx * ts, 390 - cy * ts, ts, 400);
+    }
+
+    function setEditMode(enabled) {
+      editMode = enabled;
+      document.body.classList.toggle("editing", editMode);
+      const btn = document.getElementById("customLabelBtn");
+      btn.textContent = editMode ? "✓ 完成自定义" : "自定义标签";
+      btn.classList.toggle("primary", editMode);
+      document.getElementById("editBanner").classList.toggle("active", editMode);
+      if (editMode) {
+        document.getElementById("selectionCard").classList.remove("active");
+      } else if (selectedId) {
+        selectBuilding(selectedId, false);
+      }
+    }
+
+    function openSingleEditModal(id) {
+      const b = buildings.find(x => x.id === id);
+      if (!b) return;
+      editingTargetId = id;
+      document.getElementById("editModalId").textContent = b.id;
+      const input = document.getElementById("editModalInput");
+      input.value = b.label;
+      document.getElementById("editModal").classList.add("open");
+      setTimeout(() => { input.focus(); input.select(); }, 30);
+    }
+
+    function openBatchModal() {
+      const list = document.getElementById("batchList");
+      list.innerHTML = "";
+      buildings.forEach(b => {
+        const row = document.createElement("div");
+        row.className = "batch-row";
+        const idLbl = document.createElement("span");
+        idLbl.textContent = b.id;
+        const inp = document.createElement("input");
+        inp.type = "text";
+        inp.value = b.label;
+        inp.dataset.id = b.id;
+        row.append(idLbl, inp);
+        list.appendChild(row);
+      });
+      document.getElementById("batchModal").classList.add("open");
+    }
+
+    function planRoute() {
+      const startVal = document.getElementById("startInput").value;
+      const endVal = document.getElementById("endInput").value;
+      const resBox = document.getElementById("routeResult");
+
+      const startParsed = resolveLocation(startVal);
+      const endParsed = resolveLocation(endVal);
+
+      if (startParsed && !endVal.trim()) {
+        recordPlaceHistory(startVal, startParsed.building, startParsed.room);
+        currentRoute = null;
+        if (startParsed.building.id !== "MY_POS") selectBuilding(startParsed.building.id);
+        renderBuildings();
+        renderRoute();
+        focusBuilding(startParsed.building);
+        resBox.className = "route-result show";
+        resBox.innerHTML = `已定位起点：<b>${escapeHtml(startParsed.building.label)}</b>${startParsed.room ? ` · ${escapeHtml(startParsed.room)}` : ""}<br>请继续输入终点以规划灰色道路路线。`;
+        return;
+      }
+      if (endParsed && !startVal.trim()) {
+        recordPlaceHistory(endVal, endParsed.building, endParsed.room);
+        currentRoute = null;
+        if (endParsed.building.id !== "MY_POS") selectBuilding(endParsed.building.id);
+        renderBuildings();
+        renderRoute();
+        focusBuilding(endParsed.building);
+        resBox.className = "route-result show";
+        resBox.innerHTML = `已定位终点：<b>${escapeHtml(endParsed.building.label)}</b>${endParsed.room ? ` · ${escapeHtml(endParsed.room)}` : ""}<br>请继续输入起点以规划灰色道路路线。`;
+        return;
+      }
+
+      if (!startParsed || !endParsed) {
+        if (startParsed) recordPlaceHistory(startVal, startParsed.building, startParsed.room);
+        if (endParsed) recordPlaceHistory(endVal, endParsed.building, endParsed.room);
+        currentRoute = null;
+        renderBuildings();
+        renderRoute();
+        resBox.className = "route-result show error";
+        const missing = [];
+        if (!startParsed) missing.push(`起点「${escapeHtml(startVal || "空")}」`);
+        if (!endParsed) missing.push(`终点「${escapeHtml(endVal || "空")}」`);
+        resBox.innerHTML = `未识别到 ${missing.join(" 和 ")} 对应的楼栋，请检查楼栋名称、简写或先点击定位。`;
+        return;
+      }
+
+      const { building: startB, room: startRoom } = startParsed;
+      const { building: endB, room: endRoom } = endParsed;
+
+      recordPlaceHistory(startVal, startB, startRoom);
+      recordPlaceHistory(endVal, endB, endRoom);
+      recordRouteHistory(startVal, endVal, startParsed, endParsed);
+
+      if (isSameComplex(startB, endB)) {
+        currentRoute = { startB, startRoom, endB, endRoom, roadNodes: [], roadDist: 0 };
+        renderBuildings();
+        renderRoute();
+        focusBuilding(startB);
+        resBox.className = "route-result show";
+        const msg = startB.id === endB.id
+          ? "起点与终点位于同一位置，无需走校外灰色道路。"
+          : `起点与终点同属 <b>${escapeHtml(startB.groupId)} 连体楼</b>（内部连通），可通过底部横厅直达，无需走校外灰色道路。`;
+        resBox.innerHTML = `
+          <div><strong>起点：</strong>${escapeHtml(startB.label)}${startRoom ? ` · ${escapeHtml(startRoom)}` : ""}</div>
+          <div><strong>终点：</strong>${escapeHtml(endB.label)}${endRoom ? ` · ${escapeHtml(endRoom)}` : ""}</div>
+          <div style="margin-top:4px;color:var(--primary);">${msg}</div>
+        `;
+        return;
+      }
+
+      const path = findPath(startB, endB);
+      if (!path) {
+        resBox.className = "route-result show error";
+        resBox.textContent = "未能找到连通的灰色道路路线。";
+        return;
+      }
+
+      currentRoute = { startB, startRoom, endB, endRoom, ...path };
+      renderBuildings();
+      renderRoute();
+      focusRoute(startB, endB, path.roadNodes);
+
+      const steps = summarizeDirections(path.roadNodes);
+      const grpNote = (b) => b.groupId ? ` (归属 ${escapeHtml(b.groupId)} 连体楼)` : "";
+      const locNote = (b) => b.id === "MY_POS" && userLocation ? ` (靠近 ${escapeHtml(userLocation.nearestBuilding.label)})` : "";
+      resBox.className = "route-result show";
+      resBox.innerHTML = `
+        <div><strong>识别起点：</strong>${escapeHtml(startB.label)}${grpNote(startB)}${locNote(startB)}${startRoom ? ` · 房间 ${escapeHtml(startRoom)}` : ""}</div>
+        <div><strong>识别终点：</strong>${escapeHtml(endB.label)}${grpNote(endB)}${locNote(endB)}${endRoom ? ` · 房间 ${escapeHtml(endRoom)}` : ""}</div>
+        <div style="margin-top:4px;"><strong>沿灰路总长：</strong>约 ${Math.round(path.roadDist)} 单位</div>
+        <div style="margin-top:6px;border-top:1px dashed var(--border);padding-top:6px;">
+          ${steps.map((s, i) => `<div>${i + 1}. ${escapeHtml(s)}</div>`).join("")}
+        </div>
+      `;
+    }
+
+    function summarizeDirections(nodes) {
+      if (nodes.length < 2) return ["到达目标楼栋入口"];
+      const dirs = [];
+      let curDir = null, segLen = 0;
+
+      const getDir = (a, b) => {
+        const dx = b.x - a.x, dy = b.y - a.y;
+        if (Math.abs(dx) >= Math.abs(dy)) return dx > 0 ? "向东（右）" : "向西（左）";
+        return dy > 0 ? "向南（下）" : "向北（上）";
+      };
+
+      for (let i = 0; i < nodes.length - 1; i++) {
+        const d = getDir(nodes[i], nodes[i + 1]);
+        const len = Math.hypot(nodes[i + 1].x - nodes[i].x, nodes[i + 1].y - nodes[i].y);
+        if (d === curDir) {
+          segLen += len;
+        } else {
+          if (curDir) dirs.push(`沿灰色道路${curDir}步行约 ${Math.round(segLen)} 单位`);
+          curDir = d;
+          segLen = len;
+        }
+      }
+      if (curDir) dirs.push(`沿灰色道路${curDir}步行约 ${Math.round(segLen)} 单位，抵达终点附近`);
+      return dirs;
+    }
+
+    function exportSvg() {
+      const svg = document.getElementById("mapSvg").cloneNode(true);
+      const vg = svg.querySelector("#viewportGroup");
+      vg.removeAttribute("transform");
+      svg.setAttribute("viewBox", "0 0 1000 780");
+      svg.setAttribute("width", "1000");
+      svg.setAttribute("height", "780");
+
+      const style = document.createElementNS(SVG_NS, "style");
+      style.textContent = isDark
+        ? `
+          .group-outline { fill: none; stroke: #cbd5e1; stroke-width: 1.5; }
+          .group-outline.is-start { stroke: #22c55e; stroke-width: 3.5; }
+          .group-outline.is-end { stroke: #ef4444; stroke-width: 3.5; }
+          .label-bg { fill: rgba(15,23,42,0.92); stroke: #94a3b8; stroke-width: 0.9; }
+          .label-text { font-size: 10px; font-weight: 700; fill: #f8fafc; text-anchor: middle; dominant-baseline: central; font-family: sans-serif; }
+          .route-line-main { fill: none; stroke: #38bdf8; stroke-width: 5.5; stroke-linecap: round; stroke-linejoin: round; }
+          .route-gate-line { fill: none; stroke: #38bdf8; stroke-width: 2.5; stroke-dasharray: 4 4; }
+          .route-arrow { fill: #0f172a; stroke: #e0f2fe; stroke-width: 0.9; }
+          .route-walker { fill: #fbbf24; stroke: #0f172a; stroke-width: 1.8; }
+          .user-loc-ring { fill: rgba(56,189,248,0.22); stroke: rgba(56,189,248,0.65); stroke-width: 1.2; }
+          .user-loc-dot { fill: #38bdf8; stroke: #0f172a; stroke-width: 2.4; }
+        `
+        : `
+          .group-outline { fill: none; stroke: #222222; stroke-width: 1.3; }
+          .group-outline.is-start { stroke: #16a34a; stroke-width: 3.5; }
+          .group-outline.is-end { stroke: #dc2626; stroke-width: 3.5; }
+          .label-bg { fill: rgba(255,255,255,0.92); stroke: #334155; stroke-width: 0.9; }
+          .label-text { font-size: 10px; font-weight: 700; fill: #0f172a; text-anchor: middle; dominant-baseline: central; font-family: sans-serif; }
+          .route-line-main { fill: none; stroke: #2563eb; stroke-width: 5.5; stroke-linecap: round; stroke-linejoin: round; }
+          .route-gate-line { fill: none; stroke: #2563eb; stroke-width: 2.5; stroke-dasharray: 4 4; }
+          .route-arrow { fill: #ffffff; stroke: #1d4ed8; stroke-width: 0.9; }
+          .route-walker { fill: #f59e0b; stroke: #ffffff; stroke-width: 1.8; }
+          .user-loc-ring { fill: rgba(37,99,235,0.16); stroke: rgba(37,99,235,0.5); stroke-width: 1.2; }
+          .user-loc-dot { fill: #2563eb; stroke: #ffffff; stroke-width: 2.4; }
+        `;
+      svg.insertBefore(style, svg.firstChild);
+
+      const serializer = new XMLSerializer();
+      const source = '<?xml version="1.0" encoding="UTF-8"?>\n' + serializer.serializeToString(svg);
+      const blob = new Blob([source], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "school-map.svg";
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("已导出 school-map.svg");
+    }
+
+    function syncExecCopy(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      ta.style.top = "0";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      document.body.removeChild(ta);
+      return ok;
+    }
+
+    function openCopyModal(text, copied) {
+      const modal = document.getElementById("copyModal");
+      const ta = document.getElementById("copyTextarea");
+      const status = document.getElementById("copyModalStatus");
+      ta.value = text;
+      status.textContent = copied
+        ? "已自动复制到剪贴板，也可在此核对"
+        : "受环境限制未自动写入，请按 Ctrl+C / Cmd+C 复制";
+      status.style.color = copied ? "var(--success)" : "var(--danger)";
+      modal.classList.add("open");
+      setTimeout(() => { ta.focus(); ta.select(); }, 30);
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      setTimeout(() => t.classList.remove("show"), 2000);
+    }
+
+    function applyTransform() {
+      const vg = document.getElementById("viewportGroup");
+      vg.setAttribute("transform", `translate(${view.x}, ${view.y}) scale(${view.scale})`);
+    }
+
+    function getSvgMetrics() {
+      const rect = document.getElementById("mapSvg").getBoundingClientRect();
+      const pxPerVb = Math.max(0.01, Math.min(rect.width / 1000, rect.height / 780));
+      const offsetX = rect.left + (rect.width - 1000 * pxPerVb) / 2;
+      const offsetY = rect.top + (rect.height - 780 * pxPerVb) / 2;
+      return { pxPerVb, offsetX, offsetY };
+    }
+
+    function clientToViewBox(clientX, clientY) {
+      const m = getSvgMetrics();
+      return {
+        x: (clientX - m.offsetX) / m.pxPerVb,
+        y: (clientY - m.offsetY) / m.pxPerVb
+      };
+    }
+
+    function zoomAroundVbPoint(vbX, vbY, factor) {
+      const nextScale = Math.min(4.5, Math.max(0.5, view.scale * factor));
+      const ratio = nextScale / view.scale;
+      view.x = vbX - (vbX - view.x) * ratio;
+      view.y = vbY - (vbY - view.y) * ratio;
+      view.scale = nextScale;
+      applyTransform();
+    }
+
+    function initInteractions() {
+      const stage = document.getElementById("mapStage");
+      let dragging = false, lastX = 0, lastY = 0;
+
+      stage.addEventListener("mousedown", (e) => {
+        if (e.target.closest(".label-group") || e.target.closest(".building-shape") || e.target.closest(".selection-card") || e.target.closest(".loc-card") || e.target.closest(".edit-banner") || e.target.closest(".map-controls")) return;
+        stopViewAnim();
+        dragging = true;
+        lastX = e.clientX;
+        lastY = e.clientY;
+      });
+      window.addEventListener("mousemove", (e) => {
+        if (!dragging) return;
+        const { pxPerVb } = getSvgMetrics();
+        view.x += (e.clientX - lastX) / pxPerVb;
+        view.y += (e.clientY - lastY) / pxPerVb;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        applyTransform();
+      });
+      window.addEventListener("mouseup", () => { dragging = false; });
+
+      stage.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        stopViewAnim();
+        const pt = clientToViewBox(e.clientX, e.clientY);
+        const delta = e.deltaY < 0 ? 1.12 : 0.89;
+        zoomAroundVbPoint(pt.x, pt.y, delta);
+      }, { passive: false });
+
+      let touchMode = null;
+      let lastTouchX = 0, lastTouchY = 0, lastPinchDist = 0;
+
+      stage.addEventListener("touchstart", (e) => {
+        if (e.target.closest(".selection-card") || e.target.closest(".loc-card") || e.target.closest(".edit-banner") || e.target.closest(".map-controls")) return;
+        stopViewAnim();
+        if (e.touches.length === 1) {
+          touchMode = "pan";
+          lastTouchX = e.touches[0].clientX;
+          lastTouchY = e.touches[0].clientY;
+        } else if (e.touches.length === 2) {
+          touchMode = "pinch";
+          lastPinchDist = Math.hypot(
+            e.touches[1].clientX - e.touches[0].clientX,
+            e.touches[1].clientY - e.touches[0].clientY
+          );
+        }
+      }, { passive: true });
+
+      stage.addEventListener("touchmove", (e) => {
+        if (!touchMode) return;
+        if (e.touches.length === 1 && touchMode === "pan") {
+          const dx = e.touches[0].clientX - lastTouchX;
+          const dy = e.touches[0].clientY - lastTouchY;
+          if (Math.hypot(dx, dy) > 2) e.preventDefault();
+          const { pxPerVb } = getSvgMetrics();
+          view.x += dx / pxPerVb;
+          view.y += dy / pxPerVb;
+          lastTouchX = e.touches[0].clientX;
+          lastTouchY = e.touches[0].clientY;
+          applyTransform();
+        } else if (e.touches.length === 2) {
+          e.preventDefault();
+          const dist = Math.hypot(
+            e.touches[1].clientX - e.touches[0].clientX,
+            e.touches[1].clientY - e.touches[0].clientY
+          );
+          if (lastPinchDist > 0) {
+            const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+            const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+            const pt = clientToViewBox(midX, midY);
+            zoomAroundVbPoint(pt.x, pt.y, dist / lastPinchDist);
+          }
+          lastPinchDist = dist;
+          touchMode = "pinch";
+        }
+      }, { passive: false });
+
+      stage.addEventListener("touchend", (e) => {
+        if (e.touches.length === 1) {
+          touchMode = "pan";
+          lastTouchX = e.touches[0].clientX;
+          lastTouchY = e.touches[0].clientY;
+        } else if (e.touches.length === 0) {
+          touchMode = null;
+          lastPinchDist = 0;
+        }
+      });
+
+      document.getElementById("zoomInBtn").onclick = () => {
+        const ts = Math.min(4.5, view.scale * 1.25);
+        const r = ts / view.scale;
+        animateViewTo(500 - (500 - view.x) * r, 390 - (390 - view.y) * r, ts, 220);
+      };
+      document.getElementById("zoomOutBtn").onclick = () => {
+        const ts = Math.max(0.5, view.scale * 0.8);
+        const r = ts / view.scale;
+        animateViewTo(500 - (500 - view.x) * r, 390 - (390 - view.y) * r, ts, 220);
+      };
+      document.getElementById("zoomResetBtn").onclick = () => animateViewTo(0, 0, 1, 300);
+
+      window.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape") return;
+        const modals = ["locModal", "historyModal", "editModal", "batchModal", "copyModal"];
+        let closedAny = false;
+        modals.forEach(id => {
+          const el = document.getElementById(id);
+          if (el.classList.contains("open")) {
+            el.classList.remove("open");
+            closedAny = true;
+          }
+        });
+        if (!closedAny && editMode) setEditMode(false);
+      });
+
+      // Location & Simulation events
+      document.getElementById("locateBtn").onclick = requestRealGeolocation;
+      document.getElementById("panelLocateBtn").onclick = requestRealGeolocation;
+      document.getElementById("openSimBtn").onclick = () => openLocModal();
+      document.getElementById("retryGpsBtn").onclick = requestRealGeolocation;
+      document.getElementById("useLocStartBtn").onclick = () => {
+        if (!userLocation) return;
+        document.getElementById("startInput").value = "我的位置";
+        if (document.getElementById("endInput").value.trim()) planRoute();
+        else showToast("已设「我的位置」为起点，请输入终点");
+      };
+      document.getElementById("clearLocBtn").onclick = () => {
+        userLocation = null;
+        document.getElementById("locCard").classList.remove("active");
+        if (currentRoute && (currentRoute.startB.id === "MY_POS" || currentRoute.endB.id === "MY_POS")) {
+          currentRoute = null;
+          document.getElementById("routeResult").className = "route-result";
+          renderBuildings();
+        }
+        renderRoute();
+      };
+      document.getElementById("applyTestCoordBtn").onclick = () => {
+        const raw = document.getElementById("testCoordInput").value.trim();
+        const parts = raw.split(/[,，\s]+/).map(Number);
+        if (parts.length < 2 || Number.isNaN(parts[0]) || Number.isNaN(parts[1])) {
+          showToast("请输入正确格式：经度,纬度");
+          return;
+        }
+        const [lon, lat] = parts;
+        const type = document.getElementById("testCoordType").value;
+        const ok = applyUserLocation(lon, lat, type, true, 6);
+        if (ok) document.getElementById("locModal").classList.remove("open");
+      };
+      document.getElementById("locCloseBtn").onclick = () => {
+        document.getElementById("locModal").classList.remove("open");
+      };
+      document.getElementById("locModal").onclick = (e) => {
+        if (e.target.id === "locModal") document.getElementById("locModal").classList.remove("open");
+      };
+
+      document.getElementById("setStartBtn").onclick = () => {
+        const b = buildings.find(x => x.id === selectedId);
+        if (b) { document.getElementById("startInput").value = b.label; planRoute(); }
+      };
+      document.getElementById("setEndBtn").onclick = () => {
+        const b = buildings.find(x => x.id === selectedId);
+        if (b) { document.getElementById("endInput").value = b.label; planRoute(); }
+      };
+
+      document.getElementById("themeToggleBtn").onclick = () => {
+        isDark = !isDark;
+        try { localStorage.setItem(THEME_KEY, isDark ? "dark" : "light"); } catch (e) {}
+        applyTheme();
+      };
+
+      document.getElementById("historyBtn").onclick = openHistoryModal;
+      document.getElementById("panelHistoryBtn").onclick = openHistoryModal;
+      document.getElementById("tabPlacesBtn").onclick = () => { historyTab = "places"; renderHistoryModal(); };
+      document.getElementById("tabRoutesBtn").onclick = () => { historyTab = "routes"; renderHistoryModal(); };
+      document.getElementById("historyFilterInput").addEventListener("input", renderHistoryModal);
+      document.getElementById("clearHistoryBtn").onclick = () => {
+        searchHistory = { places: [], routes: [] };
+        saveHistory();
+        renderHistoryModal();
+        showToast("已清空全部搜索历史");
+      };
+      document.getElementById("historyCloseBtn").onclick = () => {
+        document.getElementById("historyModal").classList.remove("open");
+      };
+      document.getElementById("historyModal").onclick = (e) => {
+        if (e.target.id === "historyModal") document.getElementById("historyModal").classList.remove("open");
+      };
+
+      document.getElementById("customLabelBtn").onclick = () => setEditMode(!editMode);
+      document.getElementById("finishEditBtn").onclick = () => setEditMode(false);
+      document.getElementById("batchEditBtn").onclick = openBatchModal;
+
+      document.getElementById("editSaveBtn").onclick = () => {
+        if (editingTargetId) {
+          updateBuildingLabel(editingTargetId, document.getElementById("editModalInput").value);
+          showToast("标签已更新");
+        }
+        document.getElementById("editModal").classList.remove("open");
+      };
+      document.getElementById("editModalInput").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") document.getElementById("editSaveBtn").click();
+      });
+      document.getElementById("editCancelBtn").onclick = () => {
+        document.getElementById("editModal").classList.remove("open");
+      };
+      document.getElementById("editModal").onclick = (e) => {
+        if (e.target.id === "editModal") document.getElementById("editModal").classList.remove("open");
+      };
+
+      document.getElementById("batchSaveBtn").onclick = () => {
+        document.querySelectorAll("#batchList input").forEach(inp => {
+          const b = buildings.find(item => item.id === inp.dataset.id);
+          if (b) b.label = inp.value.trim() || b.id;
+        });
+        saveBuildings();
+        renderBuildings();
+        renderSidebarList();
+        if (selectedId) selectBuilding(selectedId, false);
+        document.getElementById("batchModal").classList.remove("open");
+        showToast("全部标签已更新");
+      };
+      document.getElementById("batchCancelBtn").onclick = () => {
+        document.getElementById("batchModal").classList.remove("open");
+      };
+      document.getElementById("batchModal").onclick = (e) => {
+        if (e.target.id === "batchModal") document.getElementById("batchModal").classList.remove("open");
+      };
+
+      document.getElementById("planBtn").onclick = planRoute;
+      document.getElementById("startInput").addEventListener("keydown", e => { if (e.key === "Enter") planRoute(); });
+      document.getElementById("endInput").addEventListener("keydown", e => { if (e.key === "Enter") planRoute(); });
+      document.getElementById("swapBtn").onclick = () => {
+        const s = document.getElementById("startInput");
+        const e = document.getElementById("endInput");
+        [s.value, e.value] = [e.value, s.value];
+        if (s.value && e.value) planRoute();
+      };
+      document.getElementById("clearRouteBtn").onclick = () => {
+        currentRoute = null;
+        document.getElementById("routeResult").className = "route-result";
+        renderBuildings();
+        renderRoute();
+      };
+
+      document.getElementById("toggleLabelsBtn").onclick = (e) => {
+        showLabels = !showLabels;
+        e.target.textContent = showLabels ? "隐藏标签" : "显示标签";
+        renderBuildings();
+      };
+
+      document.getElementById("copyListBtn").onclick = () => {
+        const text = buildings.map(b => `${b.id}: ${b.label}`).join("\n");
+        const syncOk = syncExecCopy(text);
+        if (syncOk) {
+          showToast("已复制标签清单");
+          openCopyModal(text, true);
+        } else if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text)
+            .then(() => { showToast("已复制标签清单"); openCopyModal(text, true); })
+            .catch(() => openCopyModal(text, false));
+        } else {
+          openCopyModal(text, false);
+        }
+      };
+
+      document.getElementById("modalCopyBtn").onclick = () => {
+        const ta = document.getElementById("copyTextarea");
+        ta.focus();
+        ta.select();
+        ta.setSelectionRange(0, ta.value.length);
+        const ok = syncExecCopy(ta.value);
+        if (ok) {
+          showToast("已复制到剪贴板");
+          document.getElementById("copyModalStatus").textContent = "已复制成功！";
+          document.getElementById("copyModalStatus").style.color = "var(--success)";
+        } else {
+          showToast("请直接按 Ctrl+C / Cmd+C 复制");
+        }
+      };
+      document.getElementById("modalCloseBtn").onclick = () => {
+        document.getElementById("copyModal").classList.remove("open");
+      };
+      document.getElementById("copyModal").onclick = (e) => {
+        if (e.target.id === "copyModal") document.getElementById("copyModal").classList.remove("open");
+      };
+
+      document.getElementById("exportSvgBtn").onclick = exportSvg;
+      document.getElementById("resetBtn").onclick = () => {
+        try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+        buildings = DEFAULT_BUILDINGS.map(b => ({ ...b }));
+        selectedId = null;
+        currentRoute = null;
+        document.getElementById("selectionCard").classList.remove("active");
+        document.getElementById("routeResult").className = "route-result";
+        renderBuildings();
+        renderRoute();
+        renderSidebarList();
+        showToast("已恢复默认标签");
+      };
+    }
+
+    renderSimPresets();
+    applyTheme();
+    initInteractions();
+  </script>
+</body>
+</html>
